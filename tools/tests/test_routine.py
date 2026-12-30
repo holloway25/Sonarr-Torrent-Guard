@@ -279,11 +279,13 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(SafetyError):
                 RoutineAuthorization(dict(self.grant, **changes), self.f.config)
 
-    def test_v5_ongoing_approval_cannot_carry_forward_to_hybrid_cleanup(self):
-        previous_grant = dict(self.ongoing_grant(), rule="public-sonarr-cleanup-v5",
-                              code_digest="e" * 64, allow_code_updates=True)
-        with self.assertRaisesRegex(SafetyError, "^routine_authorization_expired_or_scope_changed$"):
-            RoutineAuthorization(previous_grant, self.f.config)
+    def test_previous_ongoing_approval_cannot_carry_forward_to_sample_cleanup(self):
+        for rule in ("public-sonarr-cleanup-v5", "public-sonarr-cleanup-v6"):
+            previous_grant = dict(self.ongoing_grant(), rule=rule,
+                                  code_digest="e" * 64, allow_code_updates=True)
+            with self.subTest(rule=rule), self.assertRaisesRegex(
+                    SafetyError, "^routine_authorization_expired_or_scope_changed$"):
+                RoutineAuthorization(previous_grant, self.f.config)
 
     def test_source_scope_and_immutable_permission_changes_are_refused(self):
         with self.assertRaisesRegex(SafetyError, "routine_code_not_authorized"):

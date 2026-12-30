@@ -14,6 +14,7 @@ REASONS = {
     "blocked_file_selected": "a selected file matches a qBittorrent exclusion",
     "all_files_unselected": "all files are unselected",
     "only_txt_nfo_selected": "only .txt/.nfo files are selected",
+    "sonarr_sample_only": "Sonarr rejected the only selected video as a sample",
     "private_source_protected": "private source protected",
     "unclassified_source_protected": "source has not been classified",
     "conflicting_queue_source_protected": "the Sonarr queue source disagrees with the verified grab",

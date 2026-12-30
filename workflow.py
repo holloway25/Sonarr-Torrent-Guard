@@ -1,8 +1,9 @@
 """Read-only readiness checks and request previews; contains no live executor."""
 
 
+SONARR_SAMPLE_ONLY = "sonarr_sample_only"
 FILE_FAILURE_REASONS = ("contains_exe", "contains_scr", "blocked_file_selected",
-                        "all_files_unselected", "only_txt_nfo_selected")
+                        "all_files_unselected", "only_txt_nfo_selected", SONARR_SAMPLE_ONLY)
 
 
 def file_policy_removal(report):

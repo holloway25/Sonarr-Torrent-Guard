@@ -61,6 +61,10 @@ timeout or restart.
    Sonarr queues. Check the owning Sonarr's current connection and version.
    Review the visible grab history for the exact queue download ID and hold
    conflicting titles, sources, clients, episodes or malformed evidence.
+   For sample-only cleanup, check again that every matching Sonarr queue row
+   is complete and pending import with a `Sample` warning. The only selected
+   file must be a completed `readme.mkv` alongside an unselected `.zip`, `.rar`,
+   or `.7z` archive.
 2. As the last remote check before sending, reread the target torrent and
    its complete manifest from qBittorrent. Require the same addition time,
    hash identity, category and failing manifest. Revalidate the approved

@@ -22,7 +22,7 @@ import urllib.parse
 import urllib.request
 
 from reports import human_report, json_events
-from workflow import (file_policy_removal, file_removal_needs_history_check, manual_handling_reason,
+from workflow import (SONARR_SAMPLE_ONLY, file_policy_removal, file_removal_needs_history_check, manual_handling_reason,
                       preview_failure, read_readiness)
 from safety import SafetyError, check_fresh, open_lock_file
 
@@ -352,7 +352,17 @@ def read_file_exclusions(qb):
     return patterns, issue
 
 
-def assess_files(files, exclusions=()):
+def sonarr_rejected_as_sample(rows):
+    return bool(rows) and all(
+        row.get("status") == "completed" and row.get("trackedDownloadState") == "importPending"
+        and isinstance(row.get("statusMessages"), list)
+        and any(isinstance(group, dict) and isinstance(group.get("messages"), list)
+                and "Sample" in group["messages"] for group in row["statusMessages"])
+        for row in rows
+    )
+
+
+def assess_files(files, exclusions=(), *, sonarr_sample=False):
     """Return failure reasons only for a structurally valid full manifest."""
     if not isinstance(files, list) or not files:
         raise GuardError("empty_or_invalid_manifest")
@@ -360,6 +370,7 @@ def assess_files(files, exclusions=()):
     selected = []
     dangerous = set()
     excluded_selected = False
+    unselected_archive = False
     for item in files:
         if not isinstance(item, dict):
             raise GuardError("invalid_manifest_entry")
@@ -377,12 +388,15 @@ def assess_files(files, exclusions=()):
         for suffix in (".exe", ".scr"):
             if basename.endswith(suffix):
                 dangerous.add(suffix)
+        path = PurePosixPath(basename)
         if priority:
-            selected.append(PurePosixPath(basename).suffix)
+            selected.append((path, progress))
             if exclusions and not excluded_selected:
                 names = fold_filename_case(name).split("/")
                 excluded_selected = any(pattern.fullmatch(part)
                                         for part in names if part for pattern in exclusions)
+        elif path.suffix in (".zip", ".rar", ".7z"):
+            unselected_archive = True
     if indexes != set(range(len(files))):
         raise GuardError("incomplete_manifest_indexes")
     reasons = ["contains_" + s[1:] for s in sorted(dangerous)]
@@ -390,8 +404,10 @@ def assess_files(files, exclusions=()):
         reasons.append("blocked_file_selected")
     if not selected:
         reasons.append("all_files_unselected")
-    elif all(s in (".txt", ".nfo") for s in selected):
+    elif all(path.suffix in (".txt", ".nfo") for path, _ in selected):
         reasons.append("only_txt_nfo_selected")
+    if not reasons and sonarr_sample and unselected_archive and selected == [(PurePosixPath("readme.mkv"), 1)]:
+        reasons.append(SONARR_SAMPLE_ONLY)
     return reasons
 
 
@@ -932,7 +948,7 @@ def run(config, qb, sonarr_apis, now=None, batch_state=None, include_titles=Fals
                 if exclusions is None:
                     exclusions = read_file_exclusions(qb)
                 patterns, issue = exclusions
-                reasons = assess_files(files, patterns)
+                reasons = assess_files(files, patterns, sonarr_sample=sonarr_rejected_as_sample(rows))
                 if not reasons and issue:
                     raise GuardError(issue)
             report.update(decision="would_fail" if reasons else "keep", reasons=reasons)

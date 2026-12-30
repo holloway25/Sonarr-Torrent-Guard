@@ -39,6 +39,7 @@ exact request, Sonarr's history limits and how to read the result.
 | A selected file matches an enabled qBittorrent **Excluded file names** pattern | Fail |
 | Every file is unselected | Fail |
 | Only `.txt` or `.nfo` files are selected, regardless of size | Fail |
+| The only selected file is a completed `readme.mkv`, an archive is unselected, and Sonarr rejected the video as a sample | Fail |
 | Selected media with unselected shortcut or archive extras | Keep if no failure rule matches |
 | Other manifests with selected files | Keep if no failure rule matches |
 
@@ -82,9 +83,8 @@ directory. A media library or download mount is unnecessary.
 Start with the default `STGUARD_MODE=dry-run`. Review the proposed actions
 and private-indexer settings for each Sonarr owner. Set `STGUARD_MODE=live`
 when the reviewed configuration is ready. Existing live installs must confirm
-the v6 cleanup policy once to authorize hybrid-torrent removal and blocklisting
-through separate Sonarr requests. Edits to qBittorrent's exclusion list take
-effect automatically.
+the v7 cleanup policy once before Guard can remove sample-only downloads. Edits
+to qBittorrent's exclusion list take effect automatically.
 
 Use the [reviewed release process](docs/DEPENDENCY-MAINTENANCE.md) to approve a
 candidate before it becomes `latest`. A source commit, a published candidate and

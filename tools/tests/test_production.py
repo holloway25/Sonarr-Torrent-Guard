@@ -785,6 +785,69 @@ class FileCleanupTests(unittest.TestCase):
 
                 send.assert_called_once()
 
+    def test_live_container_removes_only_the_confirmed_readme_sample(self):
+        f = self.f
+        qb_torrents = f.qb.routes["/api/v2/torrents/info"]
+        queue = f.s.routes["/api/v3/queue"]["records"][0]
+        warning = [{"messages": ["Sample"]}]
+        cases = (
+            ("sample with archive", "nested/README.MKV", warning, True, False, 1, "Public Source", True),
+            ("ordinary episode", "episode.mkv", warning, True, False, 1, "Public Source", False),
+            ("no Sonarr warning", "readme.mkv", [], True, False, 1, "Public Source", False),
+            ("no archive", "readme.mkv", warning, False, False, 1, "Public Source", False),
+            ("another selected file", "readme.mkv", warning, True, True, 1, "Public Source", False),
+            ("partial sample", "readme.mkv", warning, True, False, 0.5, "Public Source", False),
+            ("protected source", "readme.mkv", warning, True, False, 1, "Private Source", False),
+        )
+        for case, name, messages, archive, extra, progress, indexer, should_remove in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                queue.update(status="completed", trackedDownloadState="importPending",
+                             statusMessages=messages, indexer=indexer)
+                f.qb.routes["/api/v2/torrents/info"] = qb_torrents
+                entries = [(name, 1)]
+                if archive:
+                    entries.append(("release.zip", 0))
+                if extra:
+                    entries.append(("episode.mkv", 1))
+                files = manifest(*entries)
+                files[0]["progress"] = progress
+                f.qb.routes["/api/v2/torrents/files"] = files
+
+                send = Mock(side_effect=self.sonarr_transport)
+                result = self.container_cycle(Path(folder), send)
+                self.assertEqual(result["status"], "completed")
+                if should_remove:
+                    action, = result["actions"]
+                    self.assertEqual(action["stage"], "sonarr_remove_blocklist_accepted")
+                    self.assertEqual(action["reasons"], ["sonarr_sample_only"])
+                    send.assert_called_once()
+                else:
+                    self.assertEqual(result["actions"], [])
+                    send.assert_not_called()
+
+    def test_sample_cleanup_rechecks_sonarr_warning_after_history_check(self):
+        f = self.f
+        queue = f.s.routes["/api/v3/queue"]["records"][0]
+        queue.update(status="completed", trackedDownloadState="importPending",
+                     statusMessages=[{"messages": ["Sample"]}])
+        files = manifest(("readme.mkv", 1), ("release.zip", 0))
+        files[0]["progress"] = 1
+        f.qb.routes["/api/v2/torrents/files"] = files
+        check_history = production.check_visible_native_grabs
+
+        def check_then_clear_sample(*args, **kwargs):
+            outcome = check_history(*args, **kwargs)
+            queue["statusMessages"] = []
+            return outcome
+
+        with tempfile.TemporaryDirectory() as folder, patch(
+                "production.check_visible_native_grabs", side_effect=check_then_clear_sample):
+            send = Mock(side_effect=self.sonarr_transport)
+            result = self.container_cycle(Path(folder), send)
+        action, = result["actions"]
+        self.assertEqual(action["stop_reason"], "candidate_no_longer_eligible")
+        send.assert_not_called()
+
     def test_live_container_logs_unexpected_queue_response_as_uncertain(self):
         import json
 

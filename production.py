@@ -21,7 +21,7 @@ from guard import (Api, FILE_ASSESSMENT_STATES, GuardError, assess_files, classi
                    unique_client_name, unique_response_keys, verified_hashes, verify_client_binding)
 from safety import SafetyError, DISPATCH_STOP_REASONS, check_fresh, evidence, open_lock_file, valid_digest
 from maintenance import require_connectivity
-from workflow import file_policy_removal, manual_handling_reason, read_readiness
+from workflow import SONARR_SAMPLE_ONLY, file_policy_removal, manual_handling_reason, read_readiness
 
 
 ROUTINE_RELEASE_ENABLED = False
@@ -337,6 +337,11 @@ def execute_native_file_removal(config, qb, apis, report, authority, lock_path, 
         check_fresh(report, fresh)
         max_pages = config.get("max_pages", 20)
         separate_failure = check_visible_native_grabs(api, instance, current, max_pages)
+        if SONARR_SAMPLE_ONLY in current["reasons"]:
+            # Refresh the Sonarr import warning after the history lookup.
+            fresh = recheck_candidate(current, config, qb, apis)
+            current = fresh["assessment"]
+            check_fresh(report, fresh)
         require_current_file_failure(qb, current, instance["category"])
         authority.validate(config, current)
         check_fresh(report, fresh)
@@ -478,10 +483,12 @@ def require_current_file_failure(qb, context, category):
                 or sorted(verified_hashes(qb, torrent)) != context.get("hash_aliases", [target])):
             raise SafetyError("identity_or_manifest_changed")
         files = qb.call("/api/v2/torrents/files", {"hash": target})
-        reasons = assess_files(files, patterns)
+        reasons = assess_files(files, patterns, sonarr_sample=SONARR_SAMPLE_ONLY in context["reasons"])
         if manifest_fingerprint(files) != context["manifest_fingerprint"]:
             raise SafetyError("identity_or_manifest_changed")
         if not reasons:
+            if SONARR_SAMPLE_ONLY in context["reasons"]:
+                raise SafetyError("candidate_no_longer_eligible")
             raise SafetyError(issue or "qbittorrent_file_exclusion_no_longer_matches")
     except GuardError as error:
         if str(error) == "run_time_limit_reached":
